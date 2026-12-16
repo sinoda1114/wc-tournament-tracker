@@ -102,7 +102,7 @@ Issue化の判断基準:
 flowchart TD
     A["1. タスク発生<br/>篠田: 発言・スクショ・要望<br/>または作業中の回収事項"] --> B["2. Issue 作成<br/>Codex/発見者: T-N採番 / 列: Inbox"]
     B --> C["3. 整理(背景・対象・Done条件)<br/>Codex / 列: Ready 着手可"]
-    C --> D["4. 実装<br/>実装者: worktree→2段ゲート / 列: Doing"]
+    C --> D["4. 実装<br/>実装者: worktree→pstack で実装・検証 / 列: Doing"]
     D --> E["5. PR 作成<br/>実装者: 本文に Refs/Closes #N / 列: PR"]
     E --> F["6. マージ→本番自動デプロイ<br/>番人: CI緑→merge→Vercel反映確認"]
     F -->|"Closes #N（マージで完了）"| G["Done<br/>Issue 自動 close"]
@@ -411,7 +411,7 @@ AI やレビュー用に Markdown 一覧が必要な場合だけ、GitHub Issue 
 1. Issue を `Doing` に移す。
 2. worktree / feature branch を作る。
 3. 実装する。
-4. `/ai-review` → commit → `/security-review` を通す。
+4. pstack に従って実装・検証する（push 前の専用ゲートは置かない）。
 
 ### PR 作成
 

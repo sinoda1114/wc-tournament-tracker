@@ -29,7 +29,7 @@ git worktree remove ../wc-events      # マージ後に撤去
 
 - **誰も main に直接 commit / push しない**。例外なし。
 - 機能は feature ブランチ → **PR → マージ**。
-- マージ前に **2 段ゲート**（`/ai-review` → コミット → `/security-review`）を通す。
+- マージ前に CI が緑であることを確認する。push 前の専用ゲートは置かない（開発の進め方は「6. 開発の進め方（pstack）」に従う）。
 - コンフリクトは feature 側で `git merge origin/main`（or rebase）して解消してから PR を出す。
 
 ## 3. デプロイは「git 駆動・単一オーナー」（手動 CLI 禁止）
@@ -69,3 +69,13 @@ git worktree remove ../wc-events      # マージ後に撤去
    動くことを確認。動かなければ Vercel の Git 設定（Production Branch / Ignored Build Step /
    接続状態）を点検して直す。**直るまで本番は番人が手動で最新 main を出す**（暫定のみ）。
 5. **手動デプロイ卒業**: 自動デプロイ実証後は §3 を厳守。
+
+## 6. 開発の進め方（pstack）
+
+- 計画・設計・TDD・検証・レビューなど、コードを書く開発の進め方は **pstack**（poteto-mode）に従う。push 前の専用ゲートは置かない。
+- コードを書く・直す・調べる開発タスクを受けたら、指示がなくても次を Read して従う。
+  - Claude Code: `<pstack>/docs/harness/claude-code.md`（読み替え表）と `<pstack>/skills/poteto-mode/SKILL.md`（本体）。
+    `<pstack>` は `~/.claude/plugins/installed_plugins.json` の `pstack@cursor-plugins` の `installPath`。クラウドでは `.claude/pstack/`。
+  - Cursor: pstack プラグインをそのまま使う。
+- 言語・確認の規律・スキーマ変更の承認・ブランチ運用は、`~/.claude/CLAUDE.md` と本リポの指示が pstack より優先する。
+- 検証（`tsc` / `eslint` / `test`）は AI 自身が実行し PASS / FAIL を示す。ユーザーをテスターにしない。
