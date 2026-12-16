@@ -13,7 +13,7 @@
 1. **専用作業空間を切る**: `git fetch origin` → `git worktree add ../wc-<topic> -b feat/<topic> origin/main`
    （リポ実体ディレクトリ `~/dev/wc-tournament-tracker` は **main 統合＋デプロイ専用**。ここで機能開発しない）
 2. **実装する**（役割境界を守る。担当外ファイルは触らない。境界は memory `agent-registry`）
-3. **2 段ゲート**: `/ai-review` → コミット → `/security-review`
+3. **検証とレビュー**: 作者のグローバル設定（pstack）の進め方で検証・レビューしてからコミットする
 4. **feature ブランチに push** → Vercel が**プレビューを自動発行** → その URL で自分で動作確認
 5. **PR を作成**（base = `main`、本文に `Refs #N` または `Closes #N`）
 6. **マージは依頼制**: 完成したら「PR #N できました、マージお願いします」と
@@ -91,3 +91,11 @@ Issue化の目安:
 - dev サーバ起動中に `.next` を削除したり `npm run build` を実行しない（壊れる）。dev は 1 つ。
 - AI 検証は `tsc` / `eslint` / `test` で行う（手動確認をユーザーに丸投げしない）。
 - `.env.local` は触らない・中身を出力しない（本番 env は Vercel ダッシュボードが正本）。
+
+## テストの絞り込み実行（Vitest）
+
+- 作業中の確認は、影響を受けるテストだけに絞ってよい。
+  - `npx vitest run --changed`: 未コミットの変更が影響するテスト
+  - `npx vitest run --changed origin/HEAD`: 既定ブランチとの差分が影響するテスト
+  - Vitest 5.1 以上のみ: `npx vitest run --since-last-run`（前回実行以降の変更と前回の失敗。実験的機能。4.x 以下では `Unknown option` で止まる）
+- push 前・CI では絞らず全件を流す。

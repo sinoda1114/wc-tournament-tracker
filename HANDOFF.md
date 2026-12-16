@@ -415,7 +415,7 @@ DB上の値は `Winner match 97`, `Group A runners-up`, `Group C/D/F/G/H third p
 
 - **Server Components / Server Actions**: 公開・管理どちらも基本サーバーコンポーネント。フォームのみ `'use client'`（`AdminMatchForm`, `AdminLoginForm`, `TournamentViewToggle`）。
 - **revalidate戦略**: ページは `export const dynamic = 'force-dynamic'` で都度フェッチ。Server Action 後は `revalidatePath` で関連ページを再生成。
-- **コミット粒度**: 通常通り機能単位の小さなコミット。push 前のレビューフロー（`/ai-review` → コミット → `/security-review`）はワークスペース全体のルールに従う。
+- **コミット粒度**: 通常通り機能単位の小さなコミット。実装・検証・レビューの進め方はワークスペース全体のルール（pstack）に従う。
 - **絵文字**: ヘッダーの 🏆 / 🥉 と venue の 📍 を除き、UIでは多用しない方針。
 
 以上。本書だけで作業継続できるはずです。不明点は README.md と各 `*.ts` のコメントを参照してください。
