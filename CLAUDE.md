@@ -13,7 +13,7 @@
 1. **専用作業空間を切る**: `git worktree add ../wc-<topic> feat/<topic>`
    （リポ実体ディレクトリ `~/dev/wc-tournament-tracker` は **main 統合＋デプロイ専用**。ここで機能開発しない）
 2. **実装する**（役割境界を守る。担当外ファイルは触らない。境界は memory `agent-registry`）
-3. **2 段ゲート**: `/ai-review` → コミット → `/security-review`
+3. **開発の進め方は pstack**: 計画・設計・TDD・検証・レビューは pstack（poteto-mode）に従う。push 前の専用ゲートは置かない（`notes/dev-workflow-multiagent.md` の「6. 開発の進め方（pstack）」）
 4. **feature ブランチに push** → Vercel が**プレビューを自動発行** → その URL で自分で動作確認
 5. **PR を作成**（base = `main`）
 6. **マージは依頼制**: 完成したら「PR #N できました、マージお願いします」と
