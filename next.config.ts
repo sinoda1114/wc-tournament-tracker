@@ -43,6 +43,15 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Vercel の関数は glibc 環境で動くため、musl 用と wasm 用のネイティブバイナリは使われない。
+  // 同梱するとデプロイごとに Function Storage（無料枠 10GB）を消費するので除外する。
+  outputFileTracingExcludes: {
+    '/*': [
+      '**/node_modules/@libsql/linux-x64-musl/**',
+      '**/node_modules/@img/*linuxmusl*/**',
+      '**/node_modules/@img/sharp-wasm32/**',
+    ],
+  },
   reactStrictMode: true,
   // 開発時、LAN IP 等クロスオリジンからの dev リソース（HMR / クライアントチャンク）アクセスを許可。
   // 未許可だと client JS が読めず hydration が無効化され、検索 / お気に入り / テーマ / 言語が
