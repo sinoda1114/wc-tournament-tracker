@@ -1,4 +1,7 @@
+import type Stripe from 'stripe';
 import { describe, expect, it, vi } from 'vitest';
+
+import { fetchRecentPaidSessions } from '@/lib/billing/reconcile';
 
 import {
   buildBillingAlertMessage,
@@ -14,6 +17,34 @@ import {
 function session(userId: string, sessionId: string, email: string | null = null): PaidSession {
   return { userId, sessionId, email, customerId: null };
 }
+
+describe('fetchRecentPaidSessions', () => {
+  it('全ページを読み、支払い済みの MatchFav の決済だけを返す', async () => {
+    const event = (id: string, overrides: object = {}) => ({
+      data: {
+        object: {
+          id,
+          payment_status: 'paid',
+          client_reference_id: `user_${id}`,
+          customer: null,
+          metadata: { product: 'matchfav' },
+          ...overrides,
+        },
+      },
+    });
+    async function* allPages() {
+      for (let i = 0; i < 150; i += 1) yield event(`cs_${i}`);
+      yield event('cs_unpaid', { payment_status: 'unpaid' });
+      yield event('cs_other', { metadata: { product: 'other' } });
+    }
+    const client = { events: { list: () => allPages() } } as unknown as Stripe;
+
+    const sessions = await fetchRecentPaidSessions({ sinceMs: 0 }, client);
+
+    expect(sessions).toHaveLength(150);
+    expect(sessions[149]).toMatchObject({ sessionId: 'cs_149', userId: 'user_cs_149' });
+  });
+});
 
 describe('findMissingGrants', () => {
   it('全員 entitlement 済みなら未付与は空（＝アラートしない）', async () => {

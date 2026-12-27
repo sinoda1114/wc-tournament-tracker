@@ -7,6 +7,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDbForTesting, setDbForTesting } from '@/db/client';
 import {
   getMatchDetail,
+  getGroupTeams,
+  listGroupMatches,
+  listGroupTables,
   listTournamentMatches,
   updateMatchResult,
 } from '@/db/queries';
@@ -245,6 +248,64 @@ describe('updateMatchResult', () => {
     expect(m103?.homeTeamId).toBe('jpn');
   });
 
+  it('得点を直したときは、前の勝者が送られてきても得点で勝者を決める', async () => {
+    const result = await updateMatchResult({
+      matchId: 101,
+      homeScore: 2,
+      awayScore: 1,
+      winnerTeamId: 'arg',
+      status: 'finished',
+    });
+
+    expect(result?.winnerTeamId).toBe('jpn');
+    expect((await getMatchDetail(104))?.homeTeamId).toBe('jpn');
+  });
+
+  it('PK スコアを送らない更新では、同点のままなら保存済みの PK スコアを残す', async () => {
+    const tied = { matchId: 101, homeScore: 1, awayScore: 1, status: 'finished' } as const;
+    await updateMatchResult({ ...tied, penaltyHomeScore: 4, penaltyAwayScore: 3 });
+
+    const result = await updateMatchResult({ ...tied, winnerTeamId: 'jpn' });
+
+    expect(result?.winnerTeamId).toBe('jpn');
+    expect(result?.penaltyHomeScore).toBe(4);
+    expect(result?.penaltyAwayScore).toBe(3);
+  });
+
+  it('PK スコアと逆の勝者を選んだら、矛盾する PK スコアは残さない', async () => {
+    const tied = { matchId: 101, homeScore: 1, awayScore: 1, status: 'finished' } as const;
+    await updateMatchResult({ ...tied, penaltyHomeScore: 4, penaltyAwayScore: 3 });
+
+    const result = await updateMatchResult({ ...tied, winnerTeamId: 'arg' });
+
+    expect(result?.winnerTeamId).toBe('arg');
+    expect(result?.penaltyHomeScore).toBeNull();
+  });
+
+  it('対戦していないチームを勝者にはできない', async () => {
+    await expect(
+      updateMatchResult({
+        matchId: 101,
+        homeScore: 1,
+        awayScore: 1,
+        winnerTeamId: 'bra',
+        status: 'finished',
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('試合中の得点では勝者を決めず、次の試合へも進めない', async () => {
+    const result = await updateMatchResult({
+      matchId: 101,
+      homeScore: 1,
+      awayScore: 0,
+      status: 'in_progress',
+    });
+
+    expect(result?.winnerTeamId).toBeNull();
+    expect((await getMatchDetail(104))?.homeTeamId).toBeNull();
+  });
+
   it('overwrites previous propagation when result is re-edited', async () => {
     await updateMatchResult({
       matchId: 101,
@@ -265,5 +326,18 @@ describe('updateMatchResult', () => {
 
     expect(m104?.homeTeamId).toBe('arg');
     expect(m103?.homeTeamId).toBe('jpn');
+  });
+});
+
+describe('listGroupTables', () => {
+  it('グループごとに取得した結果と、中身も並びも同じ', async () => {
+    const tables = await listGroupTables();
+
+    expect(tables.map((t) => t.letter).join('')).toBe('ABCDEFGHIJKL');
+    expect(tables.some((t) => t.teams.length > 0)).toBe(true);
+    for (const { letter, teams, matches } of tables) {
+      expect(teams).toEqual(await getGroupTeams(letter));
+      expect(matches).toEqual(await listGroupMatches(letter));
+    }
   });
 });

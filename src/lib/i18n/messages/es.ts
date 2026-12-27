@@ -377,6 +377,9 @@ export const es: Dictionary = {
       '⏳ Precio anticipado {earlyPrice} (pago único) hasta el 28 de junio. 🏆 Desde el 29 de junio, {regularPrice} (pago único). ¡La fase de grupos es gratis!',
     bannerCta: 'Consíguelo',
     bannerCtaAria: 'Consigue el acceso completo a la fase eliminatoria (ir a la página de pronósticos)',
+    endedTitle: 'La venta ha finalizado',
+    endedBody:
+      'La venta de los pronósticos y el cuadro de la fase eliminatoria terminó el {offerEnd}. Si ya compraste el acceso, inicia sesión para verlos.',
     lockTitle: 'Desbloquea la fase eliminatoria',
     lockBody:
       'Los pronósticos y el cuadro de la fase eliminatoria están disponibles con un único pago de {price} (MatchFav Full Access). Paga una vez y úsalo hasta el final del Mundial 2026.',

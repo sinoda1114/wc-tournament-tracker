@@ -61,7 +61,3 @@ export function fifaToIso(fifaCode: string | null | undefined): string | null {
   }
   return FIFA_TO_ISO[fifaCode.toUpperCase()] ?? null;
 }
-
-export function venueCountryToIso(countryCode: string): string | null {
-  return fifaToIso(countryCode);
-}

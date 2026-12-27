@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { cache, Suspense } from 'react';
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -21,6 +21,7 @@ import {
   type MatchStage,
 } from '@/lib/bracket';
 import { getSiteUrl } from '@/lib/env';
+import { parseMatchId } from '@/lib/match-id';
 import { fetchMatchLineup, shortLatinName, type MatchLineup } from '@/lib/lineup/wikipedia-lineup';
 import { ogLocale } from '@/lib/i18n/alternates';
 import { getDictionary } from '@/lib/i18n/dictionary';
@@ -30,6 +31,9 @@ import { buildBreadcrumbList, buildSportsEvent } from '@/lib/structured-data';
 import { tzOffset } from '@/lib/timezone';
 
 export const dynamic = 'force-dynamic';
+
+/** generateMetadata とページ本体で同じ試合を引くため、1リクエストにつき1回にまとめる。 */
+const loadMatch = cache(getMatchDetail);
 
 type MatchDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -47,12 +51,12 @@ export async function generateMetadata({
   const { id } = await params;
   const locale = await resolveLocale();
   const dict = getDictionary(locale);
-  const matchId = Number(id);
-  if (!Number.isInteger(matchId)) {
+  const matchId = parseMatchId(id);
+  if (matchId === null) {
     return { title: dict.meta.matchDetail.fallback };
   }
 
-  const match = await getMatchDetail(matchId);
+  const match = await loadMatch(matchId);
   if (!match) {
     return { title: dict.meta.matchDetail.fallback };
   }
@@ -95,13 +99,13 @@ export async function generateMetadata({
 
 export default async function MatchDetailPage({ params }: MatchDetailPageProps) {
   const { id } = await params;
-  const matchId = Number(id);
+  const matchId = parseMatchId(id);
 
-  if (!Number.isInteger(matchId)) {
+  if (matchId === null) {
     notFound();
   }
 
-  const match = await getMatchDetail(matchId);
+  const match = await loadMatch(matchId);
 
   if (!match) {
     notFound();
@@ -129,8 +133,10 @@ export default async function MatchDetailPage({ params }: MatchDetailPageProps) 
       : null;
   const kickoff = formatKickoff(match.kickoffAt, timeZone);
   const kickoffAbbrev = match.kickoffAt ? tzOffset(timeZone, new Date(match.kickoffAt)) : '';
-  const venueSummary = await getVenueMatchSummary(match.venueId);
-  const events = await getMatchEvents(match.id);
+  const [venueSummary, events] = await Promise.all([
+    getVenueMatchSummary(match.venueId),
+    getMatchEvents(match.id),
+  ]);
 
   // T-87/T-92: グループ戦 + 決勝Tの先発XIを Wikipedia から取得しピッチ表示。
   // 先発XIを期待できるカード（両チーム確定済み）かを先に判定しておき、

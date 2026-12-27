@@ -33,22 +33,6 @@ export function detectTimeZone(): string {
   }
 }
 
-/**
- * 指定 TZ の短縮表記（例: JST / EDT / GMT-3）。時刻の隣に併記する。
- * 夏時間で変わるため対象日時 `at` で算出する。
- */
-export function tzAbbrev(timeZone: string, at: Date = new Date()): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      timeZoneName: 'short',
-    }).formatToParts(at);
-    return parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
-  } catch {
-    return '';
-  }
-}
-
 /** 手動切替ピッカーに出す代表 TZ（都市名は普遍的な英語表記で固定）。 */
 export const COMMON_TIME_ZONES: { value: string; label: string }[] = [
   { value: 'Asia/Tokyo', label: 'Tokyo' },

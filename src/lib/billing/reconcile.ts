@@ -1,6 +1,7 @@
 import type Stripe from 'stripe';
 
 import { activateEntitlement, hasActiveEntitlement } from '@/db/queries/billing';
+import { paidSessionFromCheckout } from '@/lib/billing/paid-session';
 import {
   findMissingGrants,
   type PaidSession,
@@ -16,30 +17,26 @@ import { getStripe } from '@/lib/billing/stripe';
  * - 自動修復は Stripe の paid セッション起点なので付与は正当（webhook と同じ activateEntitlement・冪等）。
  */
 
-/** Stripe の直近 `checkout.session.completed`(paid) を取得して PaidSession[] に正規化する（I/O）。 */
+/** 付与の対象になる Checkout イベント。後払い系の決済は async_payment_succeeded で支払い済みになる。 */
+const PAID_CHECKOUT_EVENTS = [
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+];
+
+/** Stripe の直近の Checkout イベントから、支払い済みの MatchFav の決済をすべて取得する（I/O）。 */
 export async function fetchRecentPaidSessions(
-  opts: { sinceMs: number; limit?: number },
+  opts: { sinceMs: number },
   client: Stripe = getStripe(),
 ): Promise<PaidSession[]> {
-  const events = await client.events.list({
-    type: 'checkout.session.completed',
-    created: { gte: Math.floor(opts.sinceMs / 1000) },
-    limit: opts.limit ?? 100,
-  });
-
   const sessions: PaidSession[] = [];
-  for (const event of events.data) {
-    const session = event.data.object as Stripe.Checkout.Session;
-    if (session.payment_status !== 'paid') continue;
-    const userId = session.client_reference_id ?? session.metadata?.userId ?? null;
-    if (!userId) continue;
-    sessions.push({
-      userId,
-      sessionId: session.id,
-      email: session.customer_details?.email ?? null,
-      customerId:
-        typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null),
-    });
+  const events = client.events.list({
+    types: PAID_CHECKOUT_EVENTS,
+    created: { gte: Math.floor(opts.sinceMs / 1000) },
+    limit: 100,
+  });
+  for await (const event of events) {
+    const session = paidSessionFromCheckout(event.data.object as Stripe.Checkout.Session);
+    if (session) sessions.push(session);
   }
   return sessions;
 }

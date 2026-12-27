@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 
 import { getMatchDetail } from '@/db/queries';
 import { getParticipantLabel, STAGE_LABELS, type MatchStage } from '@/lib/bracket';
+import { parseMatchId } from '@/lib/match-id';
 
 /**
  * 試合詳細の動的 OGP 画像（1200x630）。
@@ -29,13 +30,13 @@ const SUB = '#94a3b8';
 
 export default async function Image({ params }: Props) {
   const { id } = await params;
-  const matchId = Number(id);
+  const matchId = parseMatchId(id);
 
   let stageLabel = '';
   let homeLabel = '';
   let awayLabel = '';
 
-  if (Number.isInteger(matchId)) {
+  if (matchId !== null) {
     try {
       const match = await getMatchDetail(matchId);
       if (match) {

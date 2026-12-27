@@ -3,8 +3,9 @@ import { getDb } from '@/db/client';
 /**
  * 買い切り課金（T-14）の entitlement 永続化。libSQL のみに依存（純 SQL）。
  *
- * - 購入の真偽は webhook（checkout.session.completed・署名検証済み）からのみ書き込む。
- * - 冪等性は stripe_processed_events（event_id PRIMARY KEY）で担保し、同一 event を二重適用しない。
+ * - 購入の記録は、署名検証済みの webhook と Stripe との突合（reconcile）からのみ書き込む。
+ * - 付与は UPSERT なので、同じ event が二重に届いても結果は変わらない。処理済みの event は
+ *   stripe_processed_events（event_id PRIMARY KEY）に記録し、再送では付与を省く。
  * - 読み出しは「購入済みか（status === 'active'）」のみを entitlement 判定へ渡す。
  *
  * クライアント由来の値は一切書かない（金額・status はサーバ/Stripe が決定）。
@@ -56,34 +57,29 @@ export async function getEntitlement(userId: string): Promise<EntitlementRow | n
   };
 }
 
-/**
- * Stripe イベントを「未処理なら処理済みに記録」して true を返す（冪等ゲート）。
- * 既に記録済み（再送）なら false を返し、呼び出し側は副作用をスキップする。
- *
- * INSERT が PRIMARY KEY 衝突を起こさず成功＝初回処理。
- */
-export async function markStripeEventProcessed(eventId: string): Promise<boolean> {
+/** この Stripe イベントの処理が済んでいるか（再送の判定）。 */
+export async function isStripeEventProcessed(eventId: string): Promise<boolean> {
   const result = await db().execute({
-    sql: 'INSERT OR IGNORE INTO stripe_processed_events (event_id) VALUES (?)',
+    sql: 'SELECT 1 FROM stripe_processed_events WHERE event_id = ? LIMIT 1',
     args: [eventId],
   });
-  // rowsAffected === 1 なら新規挿入（初回）。0 なら既存（再送）。
-  return result.rowsAffected === 1;
+  return result.rows.length > 0;
 }
 
 /**
- * 冪等記録を取り消す（副作用の適用に失敗したとき・再送で再試行させるため）。
+ * Stripe イベントを処理済みとして記録する（記録済みなら何もしない）。
+ * 付与が終わってから呼ぶ。先に記録すると、付与の前に処理が落ちたとき再送が無視されてしまう。
  */
-export async function unmarkStripeEventProcessed(eventId: string): Promise<void> {
+export async function markStripeEventProcessed(eventId: string): Promise<void> {
   await db().execute({
-    sql: 'DELETE FROM stripe_processed_events WHERE event_id = ?',
+    sql: 'INSERT OR IGNORE INTO stripe_processed_events (event_id) VALUES (?)',
     args: [eventId],
   });
 }
 
 /**
  * 購入を確定して entitlement を active にする（UPSERT）。
- * webhook の checkout.session.completed からのみ呼ぶ。
+ * webhook と突合（reconcile）からのみ呼ぶ。
  */
 export async function activateEntitlement(input: {
   userId: string;

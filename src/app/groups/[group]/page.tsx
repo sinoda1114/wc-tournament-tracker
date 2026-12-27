@@ -72,13 +72,14 @@ export default async function GroupDetailPage({ params, searchParams }: PageProp
   }
   const letter = lower.toUpperCase();
 
+  const timeZone = await resolveTimeZone();
   const quickDay = parseQuickDayParam(pickDateParam(sp.day));
   const calendarDates = parseDatesParam(pickDateParam(sp.date));
   const selectedDates =
     calendarDates.length > 0
       ? calendarDates
       : quickDay
-        ? [resolveQuickDay(quickDay, await resolveTimeZone())]
+        ? [resolveQuickDay(quickDay, timeZone)]
         : [];
 
   const [teams, matches] = await Promise.all([
@@ -86,7 +87,7 @@ export default async function GroupDetailPage({ params, searchParams }: PageProp
     listGroupMatches(letter),
   ]);
 
-  const filteredMatches = filterMatchesByDates(matches, selectedDates);
+  const filteredMatches = filterMatchesByDates(matches, selectedDates, timeZone);
   const showEmptyDate = selectedDates.length > 0 && filteredMatches.length === 0;
 
   // T-105: 一覧（/groups）と同様、1-2位の突破が数学的に確定（クリンチ）したチームを緑にする。

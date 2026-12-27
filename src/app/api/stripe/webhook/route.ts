@@ -4,21 +4,21 @@ import type Stripe from 'stripe';
 
 import {
   activateEntitlement,
+  isStripeEventProcessed,
   markStripeEventProcessed,
-  unmarkStripeEventProcessed,
 } from '@/db/queries/billing';
+import { paidSessionFromCheckout } from '@/lib/billing/paid-session';
 import { getStripe, getWebhookSecret } from '@/lib/billing/stripe';
 
 export const dynamic = 'force-dynamic';
-// 署名検証には生のリクエストボディが必要。Next の自動パースを避けるため text() で読む。
 
 /**
- * Stripe Webhook（T-14）。`checkout.session.completed` で entitlement を active 化する。
+ * Stripe Webhook（T-14）。支払いが済んだ Checkout セッションの entitlement を active 化する。
  *
- * セキュリティ:
- *  - 署名検証必須（stripe.webhooks.constructEvent）。失敗は 400 で即拒否。
- *  - 冪等: 同一 event.id は markStripeEventProcessed で1回だけ適用（再送に強い）。
- *  - userId は metadata / client_reference_id（Checkout 作成時にサーバが載せた値）から取る。
+ * - 署名検証は必須。署名の不一致は 400、サーバの設定不足は 500 で返し、原因を見分けられるようにする。
+ * - 付与してから処理済みを記録する。途中で落ちても Stripe の再送で付与できる（付与は冪等）。
+ * - 後払い系の決済は completed の時点で未払いのため、async_payment_succeeded でも付与する。
+ * - Clerk を使わない。proxy.ts でも Clerk を通さず、Clerk の障害や設定不足の影響を受けない。
  */
 export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature');
@@ -26,60 +26,55 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: 'missing signature' }, { status: 400 });
   }
 
-  // 生ボディ（署名検証は raw payload に対して行う）。
+  let stripe: Stripe;
+  let webhookSecret: string;
+  try {
+    stripe = getStripe();
+    webhookSecret = getWebhookSecret();
+  } catch (error) {
+    console.error('[stripe/webhook] not configured', error);
+    return NextResponse.json({ ok: false, message: 'not configured' }, { status: 500 });
+  }
+
+  // 署名は生のボディに対して検証するため、JSON としては読まない。
   const payload = await request.text();
 
   let event: Stripe.Event;
   try {
-    event = getStripe().webhooks.constructEvent(payload, signature, getWebhookSecret());
+    event = stripe.webhooks.constructEvent(payload, signature, webhookSecret);
   } catch (error) {
-    // 署名不一致・シークレット未設定など。詳細はログのみ、レスポンスは最小。
     console.error('[stripe/webhook] signature verification failed', error);
     return NextResponse.json({ ok: false, message: 'invalid signature' }, { status: 400 });
   }
 
+  if (
+    event.type !== 'checkout.session.completed' &&
+    event.type !== 'checkout.session.async_payment_succeeded'
+  ) {
+    return NextResponse.json({ ok: true });
+  }
+
+  const paid = paidSessionFromCheckout(event.data.object);
+  if (!paid) {
+    console.warn('[stripe/webhook] skipped: not a paid MatchFav checkout', {
+      sessionId: event.data.object.id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   try {
-    // 冪等ゲート: 既処理イベント（再送）は副作用をスキップして 200 を返す。
-    // 先に記録して二重処理を防ぐが、副作用（DB 書き込み）が失敗した場合は
-    // 記録を取り消し、Stripe の再送で復旧できるようにする（fail-safe）。
-    const isNew = await markStripeEventProcessed(event.id);
-    if (!isNew) {
+    if (await isStripeEventProcessed(event.id)) {
       return NextResponse.json({ ok: true, deduped: true });
     }
-
-    if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session;
-      // 買い切り（mode: payment）かつ支払い済みのみ確定（与信のみ等を弾く）。
-      const paid = session.payment_status === 'paid';
-      const userId = session.client_reference_id ?? session.metadata?.userId ?? null;
-
-      if (paid && userId) {
-        const customerId =
-          typeof session.customer === 'string' ? session.customer : (session.customer?.id ?? null);
-        try {
-          await activateEntitlement({
-            userId,
-            stripeCustomerId: customerId,
-            stripeSessionId: session.id,
-          });
-        } catch (applyError) {
-          // entitlement 付与に失敗したら冪等記録を取り消し、再送で再試行させる。
-          await unmarkStripeEventProcessed(event.id).catch(() => undefined);
-          throw applyError;
-        }
-      } else {
-        // userId 欠落 or 未払いは確定しない（記録済み＝再処理されない。設計上 userId は必ず付く）。
-        console.warn('[stripe/webhook] completed but skipped', {
-          paid,
-          hasUserId: Boolean(userId),
-          sessionId: session.id,
-        });
-      }
-    }
-
+    await activateEntitlement({
+      userId: paid.userId,
+      stripeCustomerId: paid.customerId,
+      stripeSessionId: paid.sessionId,
+    });
+    await markStripeEventProcessed(event.id);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    // 適用中の DB 障害等。500 を返すと Stripe が再送する（冪等ゲートで二重適用は防がれる）。
+    // 500 を返すと Stripe が再送する。
     console.error('[stripe/webhook] processing failed', error);
     return NextResponse.json({ ok: false, message: 'processing failed' }, { status: 500 });
   }

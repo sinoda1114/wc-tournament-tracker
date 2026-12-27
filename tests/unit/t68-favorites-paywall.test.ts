@@ -146,14 +146,14 @@ describe('面④ saveFavoritesAction の fail-closed 再チェック', () => {
 });
 
 describe('面④ syncFavoritesAction の fail-closed 再チェック（書き込み迂回を塞ぐ）', () => {
-  it('ログイン済みでもアクセス不可なら書き戻さず localCodes を返し、remote 取得にも到達しない', async () => {
+  it('ログイン済みでもアクセス不可なら書き戻さず、remote 取得にも到達しない', async () => {
     authMock.mockResolvedValue({ userId: 'user_1' } as never);
     hasAccessMock.mockResolvedValue(false);
 
     const res = await syncFavoritesAction(['BRA']);
 
-    // 未購入×決勝T期間: 受け取ったローカル分をそのまま返す（データ消失なし）。
-    expect(res).toEqual({ codes: ['BRA'] });
+    // 同期できなかったことを返し、端末側の★は変えさせない。
+    expect(res).toEqual({ codes: null });
     // 書き込み迂回を塞ぐ: setUserFavorites を呼ばない。
     expect(setFavoritesMock).not.toHaveBeenCalled();
     // アクセス判定で早期 return するので remote 取得（getUserFavorites）にも到達しない。
@@ -182,12 +182,12 @@ describe('面④ syncFavoritesAction の fail-closed 再チェック（書き込
     expect(setFavoritesMock).not.toHaveBeenCalled();
   });
 
-  it('未ログインは localCodes を返し、アクセス判定にも到達しない', async () => {
+  it('未ログインは同期できなかったことを返し、アクセス判定にも到達しない', async () => {
     authMock.mockResolvedValue({ userId: null } as never);
 
     const res = await syncFavoritesAction(['BRA']);
 
-    expect(res).toEqual({ codes: ['BRA'] });
+    expect(res).toEqual({ codes: null });
     expect(hasAccessMock).not.toHaveBeenCalled();
     expect(setFavoritesMock).not.toHaveBeenCalled();
   });

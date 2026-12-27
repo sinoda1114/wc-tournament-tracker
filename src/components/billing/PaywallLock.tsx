@@ -5,7 +5,7 @@ import { ButtonLink } from '@/components/RouterLink';
 import { PurchaseButton } from '@/components/billing/PurchaseButton';
 import type { Locale } from '@/lib/i18n/config';
 import type { Dictionary } from '@/lib/i18n/dictionary';
-import { OFFER_END_DISPLAY, priceDisplayForLocale } from '@/lib/pricing';
+import { isOfferEnded, OFFER_END_DISPLAY, priceDisplayForLocale } from '@/lib/pricing';
 
 type PaywallLockProps = {
   locale: Locale;
@@ -15,16 +15,30 @@ type PaywallLockProps = {
 /**
  * 課金壁の表示（T-14）。決勝T関連コンテンツが entitlement 未保有のときに代わりに出す。
  *
+ * - 提供期間（〜2026-09-30・T-29）の終了後: 販売終了の案内だけを出し、購入導線は出さない。
  * - ログイン済み: 購入ボタン（{@link PurchaseButton}）を出す。
  * - 未ログイン: sign-in へ誘導（未ログインで購入導線→ sign-in）。
- * - 提供期間（〜2026-09-30・T-29）を明示する。
  *
  * 価格表示は通常価格（{@link priceDisplayForLocale}）。実際の課金額は決済時点で
  * サーバが早割/通常を決定する（早割中は決済画面でより安い額になる）。
  */
 export async function PaywallLock({ locale, dict }: PaywallLockProps) {
-  const { userId } = await auth();
   const t = dict.paywall;
+
+  if (isOfferEnded(new Date())) {
+    return (
+      <Card withBorder padding="lg" radius="md" maw={560} mx="auto">
+        <Stack gap="sm">
+          <Title order={2} size="h3">
+            {t.endedTitle}
+          </Title>
+          <Text>{t.endedBody.replace('{offerEnd}', OFFER_END_DISPLAY)}</Text>
+        </Stack>
+      </Card>
+    );
+  }
+
+  const { userId } = await auth();
   const price = priceDisplayForLocale(locale);
 
   const lockBody = t.lockBody.replace('{price}', price);

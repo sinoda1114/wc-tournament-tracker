@@ -50,11 +50,4 @@ export const matchEventCreateSchema = z.object({
   ...matchEventFields,
 });
 
-/** イベント更新入力（id 付き・matchId は不変）。 */
-export const matchEventUpdateSchema = z.object({
-  id: z.number().int().positive(),
-  ...matchEventFields,
-});
-
 export type MatchEventCreateInput = z.infer<typeof matchEventCreateSchema>;
-export type MatchEventUpdateInput = z.infer<typeof matchEventUpdateSchema>;

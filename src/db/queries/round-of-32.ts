@@ -12,18 +12,13 @@
  * queries.ts 側からは呼ばない）。
  */
 import { getDb } from '@/db/client';
-import { getGroupTeams, listGroupMatches } from '@/db/queries';
+import { listGroupTables } from '@/db/queries';
 import {
   resolveRoundOf32Assignments,
   type GroupStandingsEntry,
   type RoundOf32Slot,
 } from '@/lib/round-of-32';
 import { calculateGroupStandings } from '@/lib/standings';
-import type { GroupLetter } from '@/lib/third-place';
-
-const GROUP_LETTERS: readonly GroupLetter[] = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L',
-];
 
 type R32Row = {
   id: number;
@@ -42,13 +37,11 @@ export async function resolveAndPersistRoundOf32(): Promise<{ updated: number }>
 
   // 1. 12 グループの順位表（チーム未投入のグループはスキップ）。
   const groups: GroupStandingsEntry[] = [];
-  for (const group of GROUP_LETTERS) {
-    const teams = await getGroupTeams(group);
+  for (const { letter, teams, matches } of await listGroupTables()) {
     if (teams.length === 0) continue;
-    const matches = await listGroupMatches(group);
     const standings = calculateGroupStandings(teams, matches);
     // matches を渡すと 1位/2位 はクリンチ（数学的確定）で解決される（T-105・グループ完了を待たない）。
-    groups.push({ group, standings, matches });
+    groups.push({ group: letter, standings, matches });
   }
 
   // 2. R32 全試合のスロット（home/away 各 1）と現在値を取得。

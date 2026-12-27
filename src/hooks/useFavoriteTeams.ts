@@ -40,6 +40,21 @@ let globalSyncDone = false;
 let revalidateInFlight = false;
 
 /**
+ * サーバのお気に入りを端末へ採用する。古いローカルとは和集合しない（他端末で消した★を蘇らせない）。
+ * ログアウト中に付けた★（anon-pending）だけはサーバ側で加算される。
+ * 同期できなかったとき（未購入・障害・通信断）は端末の★も保留分も変えない。
+ */
+async function adoptServerFavorites(): Promise<void> {
+  const snapshot = JSON.stringify(readFavorites());
+  const result = await syncFavoritesAction(readAnonPending()).catch(() => null);
+  if (!result?.codes) return;
+  clearAnonPending();
+  // 往復中のトグルは単品デルタで保存済みなので、古いサーバ状態で上書きしない。
+  if (JSON.stringify(readFavorites()) !== snapshot) return;
+  writeFavorites(result.codes); // イベント経由で、すべての FavoriteStar に反映される。
+}
+
+/**
  * お気に入りチーム集合をクライアント側で扱う Hook。
  *
  * - SSR 初回は空集合で hydrate される（DOM 側がサーバー描画と一致するように）。
@@ -97,21 +112,8 @@ export function useFavoriteTeams(): {
       if (globalSyncDone) return;
       globalSyncDone = true;
 
-      let cancelled = false;
-      // サーバを正として採用する。ローカルの古いキャッシュとは**和集合しない**（他端末で消した
-      // ★が蘇る経路を断つ）。ログアウト中に付けた★（anon-pending）だけは加算マージする。
-      const snapshot = JSON.stringify(readFavorites());
-      void syncFavoritesAction(readAnonPending()).then(({ codes }) => {
-        clearAnonPending(); // 保留分はサーバへ反映済み。
-        // 同期の往復中にユーザーがトグルしていたら、その操作（単品デルタは永続済み）を上書き
-        // しない。ローカルが変わっていない（idle）ときだけサーバ状態を採用する。
-        if (JSON.stringify(readFavorites()) !== snapshot) return;
-        writeFavorites(codes); // localStorage を更新＝全 FavoriteStar へイベント伝播。
-        if (!cancelled) setFavorites(toSet(codes));
-      });
-      return () => {
-        cancelled = true;
-      };
+      void adoptServerFavorites();
+      return;
     }
 
     // 未ログイン確定。次回ログイン時に再同期できるようガードを戻す。
@@ -136,16 +138,9 @@ export function useFavoriteTeams(): {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (revalidateInFlight) return; // 多数インスタンスの同時発火を1リクエストに集約。
       revalidateInFlight = true;
-      const snapshot = JSON.stringify(readFavorites());
-      void syncFavoritesAction([])
-        .then(({ codes }) => {
-          // 取得中にユーザーがトグルしていたら上書きしない（操作のデルタは永続済み）。
-          if (JSON.stringify(readFavorites()) !== snapshot) return;
-          writeFavorites(codes);
-        })
-        .finally(() => {
-          revalidateInFlight = false;
-        });
+      void adoptServerFavorites().finally(() => {
+        revalidateInFlight = false;
+      });
     };
     window.addEventListener('focus', revalidate);
     document.addEventListener('visibilitychange', revalidate);
@@ -165,6 +160,8 @@ export function useFavoriteTeams(): {
       if (isSignedIn) {
         // 単品デルタで保存（全件上書きしない＝古い端末が他端末の削除を巻き戻す事故を防ぐ）。
         void (nowFavorite ? addFavoriteAction(normalized) : removeFavoriteAction(normalized));
+        // 同期できずに残っている保留分から、外した★が後で復活しないようにする。
+        if (!nowFavorite) removeAnonPending(normalized);
       } else if (nowFavorite) {
         // 未ログイン時はローカルのみ。ログアウト中に付けた★は次回ログインで加算マージする。
         addAnonPending(normalized);

@@ -82,8 +82,7 @@ vi.mock('@/lib/pricing', async () => {
   return { ...actual, isFreePeriod: vi.fn() };
 });
 vi.mock('@/db/queries', () => ({
-  getGroupTeams: vi.fn(async () => []),
-  listGroupStageMatches: vi.fn(async () => []),
+  listGroupTables: vi.fn(async () => []),
   listTournamentMatches: vi.fn(async () => [{ id: 1 }]),
 }));
 
