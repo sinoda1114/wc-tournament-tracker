@@ -7,18 +7,12 @@ import { MatchDayList } from '@/components/MatchDayList';
 import { MiniHero } from '@/components/MiniHero';
 import { TournamentViewToggle } from '@/components/TournamentViewToggle';
 import { PaywallLock } from '@/components/billing/PaywallLock';
-import {
-  getGroupTeams,
-  listGroupStageMatches,
-  listTournamentMatches,
-} from '@/db/queries';
+import { listGroupTables, listTournamentMatches } from '@/db/queries';
 import { hasKnockoutAccess } from '@/lib/billing/access';
 import { parseDatesParam, parseQuickDayParam, resolveQuickDay } from '@/lib/date-filter';
 import { getDictionary } from '@/lib/i18n/dictionary';
 import { resolveLocale, resolveTimeZone } from '@/lib/i18n/server';
 import { GL_COMPLETE_UTC, isFreePeriod } from '@/lib/pricing';
-
-const GROUP_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as const;
 
 export type HomeSearchParams = {
   date?: string | string[];
@@ -73,17 +67,7 @@ export async function HomeView({ searchParams }: { searchParams: Promise<HomeSea
 
   // 未選択時: フェーズに応じた既定ビューのデータだけ取得する。
   const knockoutMatches = !isDate && isKnockoutPhase ? await listTournamentMatches() : [];
-  const allGroupMatches = !isDate && !isKnockoutPhase ? await listGroupStageMatches() : [];
-  const groupData =
-    !isDate && !isKnockoutPhase
-      ? await Promise.all(
-          GROUP_LETTERS.map(async (letter) => {
-            const teams = await getGroupTeams(letter);
-            const matches = allGroupMatches.filter((m) => m.groupLetter === letter);
-            return { letter, teams, matches, standingsMatches: matches };
-          }),
-        )
-      : [];
+  const groupData = !isDate && !isKnockoutPhase ? await listGroupTables() : [];
 
   const heading = isKnockoutPhase ? dict.home : dict.groups;
 

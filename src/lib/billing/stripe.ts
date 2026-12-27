@@ -24,7 +24,8 @@ const PRICE_ENV: Record<Market, Record<PriceTier, string>> = {
   },
 };
 
-const CHECKOUT_PRODUCT = 'matchfav';
+/** Checkout の metadata.product に載せる商品名。付与時に他商品の決済と見分けるために使う。 */
+export const CHECKOUT_PRODUCT = 'matchfav';
 const CHECKOUT_STATEMENT_DESCRIPTOR_SUFFIX = 'MATCHFAV';
 const STRIPE_CHECKOUT_LOCALE: Record<Locale, Stripe.Checkout.SessionCreateParams.Locale> = {
   ja: 'ja',

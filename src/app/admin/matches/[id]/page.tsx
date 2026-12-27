@@ -14,6 +14,7 @@ import {
   type MatchStage,
 } from '@/lib/bracket';
 import { isAdmin } from '@/lib/auth';
+import { parseMatchId } from '@/lib/match-id';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,9 +29,9 @@ export default async function AdminMatchPage({ params }: AdminMatchPageProps) {
   }
 
   const { id } = await params;
-  const matchId = Number(id);
+  const matchId = parseMatchId(id);
 
-  if (!Number.isInteger(matchId)) {
+  if (matchId === null) {
     notFound();
   }
 

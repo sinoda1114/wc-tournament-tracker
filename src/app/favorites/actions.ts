@@ -9,7 +9,7 @@ import {
   setUserFavorites,
 } from '@/db/queries';
 import { hasKnockoutAccess } from '@/lib/billing/access';
-import { mergeFavoriteCodes } from '@/lib/favorites';
+import { mergeFavoriteCodes, sanitizeFavoriteCodes } from '@/lib/favorites';
 
 /**
  * 課金壁（T-68 面④）の fail-closed 共通チェック。
@@ -27,10 +27,12 @@ async function canWriteFavorites(): Promise<{ ok: boolean; userId: string | null
  * 全件上書きしないので、他端末で消した別コードを巻き戻さない（蘇生防止）。
  */
 export async function addFavoriteAction(code: string): Promise<{ ok: boolean }> {
+  const [validCode] = sanitizeFavoriteCodes([code]);
+  if (!validCode) return { ok: false };
   const { ok, userId } = await canWriteFavorites();
   if (!ok || !userId) return { ok: false };
   try {
-    await addUserFavorite(userId, code);
+    await addUserFavorite(userId, validCode);
     return { ok: true };
   } catch {
     return { ok: false };
@@ -42,10 +44,12 @@ export async function addFavoriteAction(code: string): Promise<{ ok: boolean }> 
  * その1コードだけ消すので、他端末の追加分を巻き戻さない。
  */
 export async function removeFavoriteAction(code: string): Promise<{ ok: boolean }> {
+  const [validCode] = sanitizeFavoriteCodes([code]);
+  if (!validCode) return { ok: false };
   const { ok, userId } = await canWriteFavorites();
   if (!ok || !userId) return { ok: false };
   try {
-    await removeUserFavorite(userId, code);
+    await removeUserFavorite(userId, validCode);
     return { ok: true };
   } catch {
     return { ok: false };
@@ -60,7 +64,7 @@ export async function saveFavoritesAction(codes: string[]): Promise<{ ok: boolea
   const { ok, userId } = await canWriteFavorites();
   if (!ok || !userId) return { ok: false };
   try {
-    await setUserFavorites(userId, codes);
+    await setUserFavorites(userId, sanitizeFavoriteCodes(codes));
     return { ok: true };
   } catch {
     return { ok: false };
@@ -74,23 +78,25 @@ export async function saveFavoritesAction(codes: string[]): Promise<{ ok: boolea
  *   端末ローカルの古いキャッシュとは**和集合しない**（他端末の削除が蘇る経路を断つ）。
  * - 初回ログイン等で `anonAdds`（ログアウト中に付けた★）がある場合のみ、それを**加算**して
  *   から返す（加算のみ＝他端末の削除を蘇らせない）。
- * - 未ログイン: 受け取った anonAdds をそのまま返す（localStorage のみで動作）。
- * - 未購入×決勝T期間（fail-closed）: 書き込まず anonAdds をそのまま返す（DB に触れない）。
+ * - 未ログイン、未購入×決勝T期間、DB の障害: `codes: null` を返す。同期できていないので、
+ *   呼び出し側は端末のお気に入りと保留分をそのまま残す。
  */
-export async function syncFavoritesAction(anonAdds: string[]): Promise<{ codes: string[] }> {
-  const { userId } = await auth();
-  if (!userId) return { codes: anonAdds };
-  // 書き込みは課金壁の対象。アクセス不可なら DB に触れず受け取った分をそのまま返す（既存挙動を維持）。
-  if (!(await hasKnockoutAccess())) return { codes: anonAdds };
+export async function syncFavoritesAction(
+  anonAdds: string[],
+): Promise<{ codes: string[] | null }> {
+  const { ok, userId } = await canWriteFavorites();
+  if (!ok || !userId) return { codes: null };
+  const additions = sanitizeFavoriteCodes(anonAdds);
   try {
     const remote = await getUserFavorites(userId);
-    if (anonAdds.length === 0) return { codes: remote }; // サーバ権威：そのまま採用。
-    const merged = mergeFavoriteCodes(remote, anonAdds); // 加算のみ（ログアウト中の★を救済）。
+    if (additions.length === 0) return { codes: remote };
+    const merged = mergeFavoriteCodes(remote, additions);
     if (merged.length !== remote.length) {
       await setUserFavorites(userId, merged);
     }
     return { codes: merged };
-  } catch {
-    return { codes: anonAdds };
+  } catch (error) {
+    console.error('[favorites] 同期に失敗', error);
+    return { codes: null };
   }
 }

@@ -112,36 +112,6 @@ export async function createMatchEvent(input: CreateMatchEventInput): Promise<vo
   });
 }
 
-export type UpdateMatchEventInput = {
-  type: MatchEventType;
-  minute: number | null;
-  teamId: string | null;
-  playerName: string;
-  playerOut?: string | null;
-  sortOrder?: number;
-};
-
-/** 手動イベントの更新（source='manual' のみ対象。auto は ingest 管理）。 */
-export async function updateMatchEvent(id: number, input: UpdateMatchEventInput): Promise<void> {
-  await db().execute({
-    sql: `
-      UPDATE match_events
-      SET type = ?, minute = ?, team_id = ?, player_name = ?, player_out = ?, sort_order = ?,
-          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      WHERE id = ? AND source = 'manual'
-    `,
-    args: [
-      input.type,
-      input.minute,
-      input.teamId,
-      input.playerName,
-      input.playerOut ?? null,
-      input.sortOrder ?? 0,
-      id,
-    ],
-  });
-}
-
 /** 手動イベントの削除（source='manual' のみ）。 */
 export async function deleteMatchEvent(id: number): Promise<void> {
   await db().execute({

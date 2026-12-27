@@ -6,11 +6,7 @@ import { FavoriteFilterToggle } from '@/components/FavoriteFilterToggle';
 import { GroupsFilterableGrid } from '@/components/GroupsFilterableGrid';
 import { MatchDayList } from '@/components/MatchDayList';
 import { PaywallLock } from '@/components/billing/PaywallLock';
-import {
-  getGroupTeams,
-  listGroupStageMatches,
-  listTournamentMatches,
-} from '@/db/queries';
+import { listGroupTables, listTournamentMatches } from '@/db/queries';
 import { hasKnockoutAccess } from '@/lib/billing/access';
 import { parseDatesParam, parseQuickDayParam, resolveQuickDay } from '@/lib/date-filter';
 import { ogLocale } from '@/lib/i18n/alternates';
@@ -32,21 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: { title, description },
   };
 }
-
-const GROUP_LETTERS = [
-  'A',
-  'B',
-  'C',
-  'D',
-  'E',
-  'F',
-  'G',
-  'H',
-  'I',
-  'J',
-  'K',
-  'L',
-] as const;
 
 type GroupsPageProps = {
   searchParams: Promise<{ date?: string | string[]; day?: string | string[] }>;
@@ -79,16 +60,7 @@ export default async function GroupsPage({ searchParams }: GroupsPageProps) {
   // NOTE: listTournamentMatches() は全試合（GL含む）。GL一覧と連結すると二重表示になる。
   const dayMatches = isDate && knockoutAccess ? await listTournamentMatches() : [];
 
-  const allGroupMatches = isDate ? [] : await listGroupStageMatches();
-  const groupData = isDate
-    ? []
-    : await Promise.all(
-        GROUP_LETTERS.map(async (letter) => {
-          const teams = await getGroupTeams(letter);
-          const matches = allGroupMatches.filter((m) => m.groupLetter === letter);
-          return { letter, teams, matches, standingsMatches: matches };
-        }),
-      );
+  const groupData = isDate ? [] : await listGroupTables();
 
   return (
     <Container size="xl" py="xl">

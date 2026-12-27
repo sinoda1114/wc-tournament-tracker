@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import type { Metadata } from 'next';
 import { ButtonLink } from '@/components/RouterLink';
 import { notFound } from 'next/navigation';
@@ -14,6 +16,9 @@ import { localizedTeamName } from '@/lib/i18n/team-name';
 import { buildBreadcrumbList } from '@/lib/structured-data';
 
 export const dynamic = 'force-dynamic';
+
+/** generateMetadata とページ本体で同じチームを引くため、1リクエストにつき1回にまとめる。 */
+const loadSquad = cache(getTeamSquad);
 
 type PageProps = {
   params: Promise<{ code: string }>;
@@ -32,7 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: meta.teamDetail.fallback };
   }
 
-  const squad = await getTeamSquad(code.toUpperCase());
+  const squad = await loadSquad(code.toUpperCase());
   if (!squad) {
     return { title: meta.teamDetail.fallback };
   }
@@ -60,9 +65,7 @@ export default async function TeamSquadPage({ params }: PageProps) {
     notFound();
   }
 
-  // 注: generateMetadata でも getTeamSquad を呼ぶ。libSQL の execute は fetch と違い
-  // 自動 dedupe されないため同一リクエストで 2 回引くが、軽量 SELECT のため許容する。
-  const squad = await getTeamSquad(code.toUpperCase());
+  const squad = await loadSquad(code.toUpperCase());
   if (!squad) {
     notFound();
   }

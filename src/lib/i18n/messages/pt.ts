@@ -377,6 +377,9 @@ export const pt: Dictionary = {
       '⏳ Preço promocional {earlyPrice} (pagamento único) até 28 de junho. 🏆 A partir de 29 de junho, {regularPrice} (pagamento único). A fase de grupos é gratuita!',
     bannerCta: 'Quero acesso',
     bannerCtaAria: 'Tenha acesso completo ao mata-mata (ir para a página de palpites)',
+    endedTitle: 'As vendas foram encerradas',
+    endedBody:
+      'A venda dos palpites e do chaveamento do mata-mata terminou em {offerEnd}. Se você já comprou o acesso, entre na sua conta para vê-los.',
     lockTitle: 'Libere o mata-mata',
     lockBody:
       'Os palpites e o chaveamento do mata-mata estão disponíveis com uma compra única de {price} (MatchFav Full Access). Pague uma vez e use até o fim da Copa do Mundo 2026.',

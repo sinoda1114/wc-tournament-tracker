@@ -101,7 +101,7 @@ export async function castVoteAction(
     revalidatePath('/prediction');
     return { ok: true };
   } catch (error) {
-    const message = error instanceof Error ? error.message : '投票に失敗しました。';
-    return { ok: false, reason: 'error', message };
+    console.error('[prediction] 投票の保存に失敗', error);
+    return { ok: false, reason: 'error', message: '投票に失敗しました。' };
   }
 }

@@ -9,8 +9,8 @@ import { LOCALES } from '@/lib/i18n/config';
  *
  * 方針:
  *  - 検索対象にしたい公開ルートのみを列挙する。/admin・/api・法務の特商法（noindex）は除外。
- *  - 試合詳細（/matches/[id]）・出場国詳細（/teams/[code]）・/rankings は T-46 で
- *    登録ウォール（ログイン必須）にしたため掲載しない。公開なのは一覧 /matches・/teams まで。
+ *  - 試合詳細（/matches/[id]）と出場国詳細（/teams/[code]）はログイン必須なので掲載しない。
+ *    匿名のクローラは sign-in に飛ばされるため。
  *  - グループ詳細 A〜L は公開のまま掲載する。
  *
  * 注意: ベース URL は env 依存。未設定時は lib/env のフォールバックになるため、
@@ -88,11 +88,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: 'daily',
     priority: 0.6,
   }));
-
-  // 試合詳細（/matches/[id]）・出場国詳細（/teams/[code]）は T-46 で登録ウォール
-  // （ログイン必須）にしたため sitemap から除外する。匿名クローラはこれらに到達しても
-  // sign-in に飛ぶので、インデックスさせない（公開なのは一覧 /matches・/teams まで）。
-  // /rankings も保護対象だが元々 sitemap に未掲載のため追記不要。
 
   return [...homeEntries, ...staticEntries, ...groupEntries];
 }

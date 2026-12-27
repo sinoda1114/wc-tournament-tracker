@@ -1,8 +1,8 @@
 /**
- * グループリーグ画面の日付フィルター用ユーティリティ。
+ * 日付フィルターの共通処理。
  *
- * 表示は JST（Asia/Tokyo）基準で統一する（`formatKickoffJst` と一貫）。
- * URL クエリ `?date=YYYY-MM-DD` に対応する純粋関数のみを公開する。
+ * 画面の日付と時刻は観戦者の表示TZ（既定は日本時間）に合わせる。
+ * URL クエリは `?date=YYYY-MM-DD,...`（カレンダー）と `?day=today` など（バッジ）の2種類。
  */
 
 export type DateFilterValue =
@@ -27,20 +27,6 @@ export function todayJst(now: Date = new Date()): string {
   return jstDateFormatter.format(now);
 }
 
-/**
- * JST 基準の翌日。
- */
-export function tomorrowJst(now: Date = new Date()): string {
-  return addDaysJst(todayJst(now), 1);
-}
-
-/**
- * JST 基準の明後日。
- */
-export function dayAfterTomorrowJst(now: Date = new Date()): string {
-  return addDaysJst(todayJst(now), 2);
-}
-
 /** 指定TZ（観戦者ローカル）基準の現在暦日 YYYY-MM-DD（不正TZ時はJST）。 */
 export function todayInZone(timeZone: string, now: Date = new Date()): string {
   try {
@@ -53,11 +39,6 @@ export function todayInZone(timeZone: string, now: Date = new Date()): string {
   } catch {
     return todayJst(now);
   }
-}
-
-/** YYYY-MM-DD に日数を加算（TZ非依存の純粋な日付計算）。 */
-export function addDays(ymd: string, days: number): string {
-  return addDaysJst(ymd, days);
 }
 
 /**
@@ -82,15 +63,6 @@ export function parseDateParam(
   }
 
   return { kind: 'date', date: param };
-}
-
-/**
- * `DateFilterValue` を URL クエリ値へシリアライズする。
- * `all` は `null` を返し、呼び出し側は `?date=` を削除する想定。
- */
-export function serializeDateParam(value: DateFilterValue): string | null {
-  if (value.kind === 'all') return null;
-  return value.date;
 }
 
 /**
@@ -134,22 +106,6 @@ export function toZonedYmd(
   }
 }
 
-/**
- * 試合配列を JST 暦日で絞り込む。
- *
- * 基準は `kickoffAt` を JST に変換した暦日（`toJstYmd`）。`kickoffAt` が
- * 無い場合のみ会場ローカルの `matchDate` にフォールバックする。これにより
- * 「今日/明日の試合」フィルタが時刻表示（JST）と一致する。
- */
-export function filterMatchesByDate<
-  T extends { matchDate: string; kickoffAt?: string | null },
->(matches: T[], filter: DateFilterValue): T[] {
-  if (filter.kind === 'all') return matches;
-  return matches.filter(
-    (m) => (toJstYmd(m.kickoffAt) ?? m.matchDate) === filter.date,
-  );
-}
-
 function isValidYmd(year: number, month: number, day: number): boolean {
   if (
     !Number.isInteger(year) ||
@@ -169,11 +125,8 @@ function isValidYmd(year: number, month: number, day: number): boolean {
   );
 }
 
-/**
- * JST 基準の `YYYY-MM-DD` に日数を足す。Date 構築時に UTC を介すが、
- * 入力日と同じ「JST 上の暦日」を維持する。
- */
-function addDaysJst(ymd: string, days: number): string {
+/** YYYY-MM-DD に日数を足す（暦日だけの計算で、TZ には依存しない）。 */
+export function addDays(ymd: string, days: number): string {
   const match = ymd.match(ISO_DATE_PATTERN);
   if (!match) return ymd;
   const year = Number(match[1]);
@@ -211,15 +164,16 @@ export function serializeDatesParam(dates: string[]): string | null {
 }
 
 /**
- * 試合配列を複数の暦日（JST基準・`filterMatchesByDate` と同じ規則）で絞り込む。
+ * 試合配列を、観戦者の表示TZでの暦日で絞り込む（日付の選択肢と時刻表示に合わせる）。
+ * `kickoffAt` が無い試合は会場ローカルの `matchDate` を使う。
  * 空配列は「すべて」を意味しそのまま返す。
  */
 export function filterMatchesByDates<
   T extends { matchDate: string; kickoffAt?: string | null },
->(matches: T[], dates: string[]): T[] {
+>(matches: T[], dates: string[], timeZone: string): T[] {
   if (dates.length === 0) return matches;
   const set = new Set(dates);
-  return matches.filter((m) => set.has(toJstYmd(m.kickoffAt) ?? m.matchDate));
+  return matches.filter((m) => set.has(toZonedYmd(m.kickoffAt, timeZone) ?? m.matchDate));
 }
 
 /**

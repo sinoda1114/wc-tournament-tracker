@@ -10,7 +10,6 @@ import {
 import {
   createMatchEvent,
   deleteMatchEvent,
-  updateMatchEvent,
 } from '@/db/match-events';
 import { updateMatchResult, type UpdateMatchResultInput } from '@/db/queries';
 import { resolveAndPersistRoundOf32 } from '@/db/queries/round-of-32';
@@ -19,7 +18,6 @@ import { STAGE_LABELS } from '@/lib/crowd';
 import { requireVoterId } from '@/lib/voter';
 import {
   matchEventCreateSchema,
-  matchEventUpdateSchema,
   matchUpdateSchema,
 } from '@/lib/validation';
 
@@ -145,25 +143,14 @@ export async function createMatchEventAction(input: unknown) {
   if (!parsed.success) {
     return { ok: false as const, message: '入力が不正です' };
   }
-  await createMatchEvent(parsed.data);
+  try {
+    await createMatchEvent(parsed.data);
+  } catch (error) {
+    console.error('[admin] イベントの追加に失敗', error);
+    return { ok: false as const, message: 'イベントを追加できませんでした' };
+  }
   revalidatePath(`/matches/${parsed.data.matchId}`);
   revalidatePath(`/admin/matches/${parsed.data.matchId}`);
-  return { ok: true as const };
-}
-
-/** 試合イベントを更新（手動行のみ）。所有者のみ。 */
-export async function updateMatchEventAction(matchId: number, input: unknown) {
-  if (!(await isAdmin())) {
-    return { ok: false as const, message: '管理者権限が必要です' };
-  }
-  const parsed = matchEventUpdateSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false as const, message: '入力が不正です' };
-  }
-  const { id, ...rest } = parsed.data;
-  await updateMatchEvent(id, rest);
-  revalidatePath(`/matches/${matchId}`);
-  revalidatePath(`/admin/matches/${matchId}`);
   return { ok: true as const };
 }
 
@@ -175,7 +162,12 @@ export async function deleteMatchEventAction(matchId: number, id: number) {
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false as const, message: '不正なIDです' };
   }
-  await deleteMatchEvent(id);
+  try {
+    await deleteMatchEvent(id);
+  } catch (error) {
+    console.error('[admin] イベントの削除に失敗', error);
+    return { ok: false as const, message: 'イベントを削除できませんでした' };
+  }
   revalidatePath(`/matches/${matchId}`);
   revalidatePath(`/admin/matches/${matchId}`);
   return { ok: true as const };

@@ -250,7 +250,7 @@ function parsePastWorldCups(raw: string | null): VenuePastWorldCup[] {
   }
 }
 
-export async function listGroupStageMatches(): Promise<MatchDetail[]> {
+async function listGroupStageMatches(): Promise<MatchDetail[]> {
   const result = await db().execute({
     sql: matchDetailSql("WHERE m.stage = 'group_stage' ORDER BY m.id ASC"),
     args: [],
@@ -270,10 +270,28 @@ export async function listGroupMatches(group: string): Promise<MatchDetail[]> {
   return result.rows.map((row) => mapMatchDetail(rowAs<MatchDetailRow>(row)));
 }
 
+type TeamRow = {
+  id: string;
+  name_ja: string;
+  name_en: string;
+  fifa_code: string;
+  flag: string;
+  group_name: string | null;
+};
+
+function mapTeam(row: TeamRow): Team {
+  return {
+    id: row.id,
+    nameJa: row.name_ja,
+    nameEn: row.name_en,
+    fifaCode: row.fifa_code,
+    flag: row.flag,
+    groupName: row.group_name,
+  };
+}
+
+/** 全チームを英語名の順で返す（チーム選択の表示順）。 */
 export async function listAllTeams(): Promise<Team[]> {
-  // 並び順は /favorites のチーム選択コンボボックスで使う「英語名アルファベット順」に
-  // 統一する。他の呼び出し箇所はないため、サーバ側で sort 済みにしておけば
-  // クライアント側で再ソート不要になる。
   const result = await db().execute({
     sql: `
       SELECT id, name_ja, name_en, fifa_code, flag, group_name
@@ -283,24 +301,7 @@ export async function listAllTeams(): Promise<Team[]> {
     args: [],
   });
 
-  return result.rows.map((row) => {
-    const r = rowAs<{
-      id: string;
-      name_ja: string;
-      name_en: string;
-      fifa_code: string;
-      flag: string;
-      group_name: string | null;
-    }>(row);
-    return {
-      id: r.id,
-      nameJa: r.name_ja,
-      nameEn: r.name_en,
-      fifaCode: r.fifa_code,
-      flag: r.flag,
-      groupName: r.group_name,
-    };
-  });
+  return result.rows.map((row) => mapTeam(rowAs<TeamRow>(row)));
 }
 
 /**
@@ -465,24 +466,37 @@ export async function getGroupTeams(group: string): Promise<Team[]> {
     args: [`Group ${group}`],
   });
 
-  return result.rows.map((row) => {
-    const r = rowAs<{
-      id: string;
-      name_ja: string;
-      name_en: string;
-      fifa_code: string;
-      flag: string;
-      group_name: string | null;
-    }>(row);
-    return {
-      id: r.id,
-      nameJa: r.name_ja,
-      nameEn: r.name_en,
-      fifaCode: r.fifa_code,
-      flag: r.flag,
-      groupName: r.group_name,
-    };
-  });
+  return result.rows.map((row) => mapTeam(rowAs<TeamRow>(row)));
+}
+
+const GROUP_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as const;
+
+export type GroupTable = {
+  letter: (typeof GROUP_LETTERS)[number];
+  teams: Team[];
+  matches: MatchDetail[];
+};
+
+/** 全12グループのチームと試合を2回の問い合わせで取得する。並びは getGroupTeams / listGroupMatches と同じ。 */
+export async function listGroupTables(): Promise<GroupTable[]> {
+  const [teamsResult, matches] = await Promise.all([
+    db().execute({
+      sql: `
+        SELECT id, name_ja, name_en, fifa_code, flag, group_name
+        FROM teams
+        WHERE group_name IS NOT NULL
+        ORDER BY id ASC
+      `,
+      args: [],
+    }),
+    listGroupStageMatches(),
+  ]);
+  const teams = teamsResult.rows.map((row) => mapTeam(rowAs<TeamRow>(row)));
+  return GROUP_LETTERS.map((letter) => ({
+    letter,
+    teams: teams.filter((team) => team.groupName === `Group ${letter}`),
+    matches: matches.filter((match) => match.groupLetter === letter),
+  }));
 }
 
 /**
@@ -599,6 +613,10 @@ export async function getTeamSquad(fifaCode: string): Promise<TeamSquad | null> 
   return { team, coach, players, fifaRank: tr.fifa_rank };
 }
 
+/**
+ * 試合結果を保存し、勝者（準決勝は敗者も）を次の試合の枠へ反映する。
+ * 勝者と PK スコアの決め方は resolveMatchOutcome を参照。
+ */
 export async function updateMatchResult(input: UpdateMatchResultInput) {
   const currentMatch = await getMatch(input.matchId);
 
@@ -606,19 +624,7 @@ export async function updateMatchResult(input: UpdateMatchResultInput) {
     throw new Error(`Match ${input.matchId} was not found`);
   }
 
-  const winnerTeamId = resolveWinnerTeamId(input, currentMatch);
-
-  // グループステージの引き分け（例: 1-1）は winner 不在が正常。
-  // 決勝T（KO）の引き分けは PK 決着で、reconcile が PK スコアから勝者を解決して winnerTeamId を渡す。
-  const isGroupStageDraw =
-    currentMatch.stage === 'group_stage' &&
-    input.homeScore !== null &&
-    input.awayScore !== null &&
-    input.homeScore === input.awayScore;
-
-  if (input.status === 'finished' && !winnerTeamId && !isGroupStageDraw) {
-    throw new Error('Finished matches require a winnerTeamId');
-  }
+  const outcome = resolveMatchOutcome(input, currentMatch);
 
   await db().execute({
     sql: `
@@ -636,15 +642,15 @@ export async function updateMatchResult(input: UpdateMatchResultInput) {
     args: [
       input.homeScore,
       input.awayScore,
-      input.penaltyHomeScore ?? null,
-      input.penaltyAwayScore ?? null,
-      winnerTeamId,
+      outcome.penaltyHomeScore,
+      outcome.penaltyAwayScore,
+      outcome.winnerTeamId,
       input.status,
       input.matchId,
     ],
   });
 
-  await propagateMatchResult(input.matchId, winnerTeamId);
+  await propagateMatchResult(input.matchId, outcome.winnerTeamId);
 
   return getMatchDetail(input.matchId);
 }
@@ -667,23 +673,76 @@ export async function markMatchesInProgress(matchIds: readonly number[]): Promis
   return marked;
 }
 
-function resolveWinnerTeamId(
+type MatchOutcome = {
+  winnerTeamId: string | null;
+  penaltyHomeScore: number | null;
+  penaltyAwayScore: number | null;
+};
+
+/**
+ * 保存する勝者と PK スコアを決める。
+ * - 終了していない試合に勝者は付けない。
+ * - 得点に差があれば得点で決める。入力された勝者と食い違っていても得点を優先する。
+ * - グループステージの同点は引き分け。
+ * - 決勝トーナメントの同点は、入力された勝者、なければ PK スコアで決める。
+ * PK スコアが入力に無いとき（管理画面からの更新）は、同点のままなら保存済みの値を残す。
+ */
+function resolveMatchOutcome(
   input: UpdateMatchResultInput,
-  match: Pick<Match, 'homeTeamId' | 'awayTeamId'>,
-) {
-  if (input.winnerTeamId !== undefined) {
-    return input.winnerTeamId;
+  match: Pick<
+    Match,
+    'stage' | 'homeTeamId' | 'awayTeamId' | 'penaltyHomeScore' | 'penaltyAwayScore'
+  >,
+): MatchOutcome {
+  const { homeScore, awayScore } = input;
+  const noPenalties = { penaltyHomeScore: null, penaltyAwayScore: null };
+
+  if (homeScore === null || awayScore === null) {
+    if (input.status === 'finished') {
+      throw new Error('終了した試合には両チームの得点が必要です');
+    }
+    return { winnerTeamId: null, ...noPenalties };
   }
 
+  if (homeScore !== awayScore) {
+    if (input.status !== 'finished') return { winnerTeamId: null, ...noPenalties };
+    const winnerTeamId = homeScore > awayScore ? match.homeTeamId : match.awayTeamId;
+    if (!winnerTeamId) throw new Error('対戦チームが決まっていない試合は終了にできません');
+    return { winnerTeamId, ...noPenalties };
+  }
+
+  if (match.stage === 'group_stage') return { winnerTeamId: null, ...noPenalties };
+
+  const penaltyInputGiven =
+    input.penaltyHomeScore !== undefined || input.penaltyAwayScore !== undefined;
+  const penaltyHomeScore = penaltyInputGiven
+    ? (input.penaltyHomeScore ?? null)
+    : match.penaltyHomeScore;
+  const penaltyAwayScore = penaltyInputGiven
+    ? (input.penaltyAwayScore ?? null)
+    : match.penaltyAwayScore;
+  if (input.status !== 'finished') {
+    return { winnerTeamId: null, penaltyHomeScore, penaltyAwayScore };
+  }
+
+  let penaltyWinnerId: string | null = null;
   if (
-    input.homeScore === null ||
-    input.awayScore === null ||
-    input.homeScore === input.awayScore
+    penaltyHomeScore !== null &&
+    penaltyAwayScore !== null &&
+    penaltyHomeScore !== penaltyAwayScore
   ) {
-    return null;
+    penaltyWinnerId = penaltyHomeScore > penaltyAwayScore ? match.homeTeamId : match.awayTeamId;
   }
 
-  return input.homeScore > input.awayScore ? match.homeTeamId : match.awayTeamId;
+  const winnerTeamId = input.winnerTeamId ?? penaltyWinnerId;
+  if (!winnerTeamId || ![match.homeTeamId, match.awayTeamId].includes(winnerTeamId)) {
+    throw new Error('同点で終わった決勝トーナメントの試合は、対戦した2チームから勝者を選んでください');
+  }
+  // 選んだ勝者と食い違う PK スコアを残すと、表示が矛盾する。
+  if (penaltyWinnerId && penaltyWinnerId !== winnerTeamId) {
+    return { winnerTeamId, ...noPenalties };
+  }
+  return { winnerTeamId, penaltyHomeScore, penaltyAwayScore };
 }
 
 async function propagateMatchResult(matchId: number, winnerTeamId: string | null) {

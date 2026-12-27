@@ -373,6 +373,9 @@ export const en: Dictionary = {
       '⏳ Early-bird {earlyPrice} (one-time) ends Jun 28. 🏆 From Jun 29 it’s {regularPrice} (one-time). The group stage is free!',
     bannerCta: 'Get full access',
     bannerCtaAria: 'Get full access to the knockout stage (go to the predictions page)',
+    endedTitle: 'Sales have ended',
+    endedBody:
+      'Sales of the knockout predictions and bracket ended on {offerEnd}. If you already purchased access, sign in to view them.',
     lockTitle: 'Unlock the knockout stage',
     lockBody:
       'Knockout predictions and the bracket are available with a one-time {price} (MatchFav Full Access). Pay once, use it through the end of World Cup 2026.',

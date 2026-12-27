@@ -1,49 +1,46 @@
-# WC Tournament Tracker
+# MatchFav（WC2026 トーナメントトラッカー）
 
-FIFAワールドカップ2026 決勝トーナメント（Match 73〜104）の進行を表示・更新するWebアプリです。
+FIFA ワールドカップ 2026 の日程・結果・出場国・優勝予想を見られる非公式の Web アプリです。公開サイトは https://matchfav.com です。
 
 ## 技術スタック
 
-- Next.js (App Router)
-- Mantine
-- Turso SQL (`@libsql/client`)
-- 生SQL（Drizzleなし）
+- Next.js（App Router）/ React / Mantine
+- Turso（`@libsql/client`、SQL を直接書く。スキーマの正本は `src/db/migrations/`）
+- Clerk（ログイン）
+- Stripe（買い切りの決済。販売は 2026-09-30 で終了）
+- Vitest
 
 ## セットアップ
 
-1. 依存関係をインストール
-
 ```bash
-npm install
-```
-
-2. 環境変数を設定（`.env.example` を参考）
-
-```bash
-cp .env.example .env.local
-```
-
-3. マイグレーションとseed
-
-```bash
+npm ci
+cp .env.example .env.local   # 各変数の説明は .env.example にある
 npm run db:migrate
 npm run db:seed
-```
-
-4. 開発サーバー起動
-
-```bash
 npm run dev
 ```
 
-## 画面
+手元だけで試すときは、`.env.local` の `TURSO_DATABASE_URL` を `file:local.db` にします。
 
-- `/` 決勝トーナメント表（横スクロール）
-- `/matches/[id]` 試合詳細
-- `/admin/login` 管理ログイン
-- `/admin` 試合一覧・結果更新
-- `/admin/matches/[id]` 試合編集
+## 主な画面
 
-## 管理認証
+| パス | 内容 | 見られる人 |
+|---|---|---|
+| `/` | 決勝トーナメント表 | 全員 |
+| `/groups`、`/teams`、`/rankings` | 順位表、出場国、得点と警告 | 全員 |
+| `/matches/[id]`、`/teams/[code]` | 試合とチームの詳細 | ログインした人 |
+| `/prediction`、`/favorites` | 優勝予想と投票、お気に入り | 決勝トーナメント期間は購入した人 |
+| `/admin` | 試合結果の編集 | `ADMIN_EMAILS` に載せたメールアドレスの人 |
 
-`ADMIN_PASSWORD` 環境変数で簡易認証します。MVP向けの最小構成です。
+`/en`、`/es`、`/pt`、`/zh` はトップページの各言語版です。
+
+## 検証
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm test
+npm run build
+```
+
+開発の進め方は [AGENTS.md](./AGENTS.md) にあります。

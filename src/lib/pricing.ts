@@ -38,16 +38,24 @@ export const PRICE_TABLE: Record<Market, Record<PriceTier, PriceInfo>> = {
   },
 };
 
-/** 後方互換: 旧 `PRICE`（通常価格＝上限）。既存バナー文言/テストはこの「通常価格」を表示する。 */
-export const PRICE: Record<'ja' | 'default', { amount: number; display: string }> = {
+/** 言語ごとの通常価格。 */
+const PRICE: Record<'ja' | 'default', { amount: number; display: string }> = {
   ja: { amount: PRICE_TABLE.jp.regular.amount, display: PRICE_TABLE.jp.regular.display },
   default: { amount: PRICE_TABLE.intl.regular.amount, display: PRICE_TABLE.intl.regular.display },
 };
 
-/** 買い切り提供の終了日時（UTC）。2026-09-30 23:59:59 JST ＝ 2026-09-30 14:59:59Z 相当の翌日境界。 */
-export const OFFER_END_UTC = new Date('2026-09-30T14:59:59Z').getTime();
+/** 買い切り提供が終わる瞬間（UTC）。利用規約・特商法の表記にある 2026-09-30 23:59:59 JST。 */
+const OFFER_END_UTC = new Date('2026-09-30T14:59:59Z').getTime();
 /** 表示用の提供終了日（顧客向け・T-29）。 */
 export const OFFER_END_DISPLAY = '2026-09-30';
+
+/**
+ * 提供期間が終わったか。終わったあとは利用権を売らない（購入済みの人のアクセスは変えない）。
+ * 決済セッションの作成と購入導線の表示の両方で使う。
+ */
+export function isOfferEnded(now: Date): boolean {
+  return now.getTime() > OFFER_END_UTC;
+}
 
 /** ロケールから課金市場を求める（ja のみ日本市場）。 */
 export function marketForLocale(locale: Locale): Market {
@@ -90,7 +98,7 @@ export const KNOCKOUT_START_UTC = new Date('2026-06-28T15:00:00Z').getTime();
  */
 export const GL_COMPLETE_UTC = new Date('2026-06-28T04:00:00Z').getTime();
 
-/** 現在ロケールの表示価格文字列（ja のみ ¥980、他は $10）。 */
+/** 現在ロケールの表示価格文字列（ja のみ円、他はドル）。 */
 export function priceDisplayForLocale(locale: Locale): string {
   return locale === 'ja' ? PRICE.ja.display : PRICE.default.display;
 }

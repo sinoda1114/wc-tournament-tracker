@@ -1,43 +1,21 @@
 import { clerkMiddleware } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 
 import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, LOCALE_HEADER } from '@/lib/i18n/config';
 import { isProtectedRoute } from '@/lib/protected-routes';
 
 /**
- * 認証境界（登録ウォール / T-46）＋ 公開ページのロケール別URL（#19 B-lite）。
+ * 全リクエストの入口。役割は3つ。
+ *   1) 下流の auth() / currentUser() へ Clerk の認証情報を渡す。
+ *   2) ログイン必須のページ（src/lib/protected-routes.ts）だけ auth.protect() でログインを求める。
+ *   3) ロケール別URL（/en 等）で言語のヘッダと cookie を付ける。
  *
- * 方針（プロダクト決定 / T-46。T-44=#42「全公開」を supersede）:
- *   「**一覧・トップは公開 / 詳細・深掘りはログイン必須**」。
- *
- *   公開のまま（撒き餌・入り口・SEO 土台。ブロックしない）:
- *     /, /groups, /groups/[group], /teams(一覧), /matches(一覧/カレンダー),
- *     /prediction, および /en・/es・/pt・/zh 配下の同等ページ。
- *
- *   ログイン必須に変更（登録ウォール。`auth.protect()` で sign-in へ誘導）:
- *     /matches/[id]（試合詳細）, /teams/[code]（チーム詳細）, /rankings（得点王/スタッツ）。
- *     locale 接頭辞付き（/en/matches/[id] 等）も同じく保護＝T-44 で塞いだ
- *     「locale 素通り穴」を再発させない。境界判定は src/lib/protected-routes.ts に集約。
- *
- *   OGP/メタ画像ルート（opengraph-image / twitter-image 等）はクローラのカード生成のため
- *   保護対象外（isProtectedRoute が除外する）。
- *
- *   ★お気に入り・投票は従来どおり各サーバーアクション側で `auth()` により fail-closed
- *   （ページ保護とは別レイヤーのアクションガード。本タスクでは変更しない）:
- *     - 投票:    src/app/prediction/actions.ts（requireVoterId() が null なら拒否）
- *     - お気に入り保存: src/app/favorites/actions.ts（userId 無しは no-op）
- *   /admin ページは従来どおり page 側 `isAdmin()`→`notFound()` で施錠（本タスクで変更しない）。
- *
- * 本 proxy の役割は3つ:
- *   1) Clerk の auth コンテキストを下流（RSC の auth()/currentUser()）へ供給する。
- *   2) 登録ウォール対象（isProtectedRoute）だけ auth.protect() でログインを要求する。
- *   3) ロケール別URL（/en 等）で言語ヘッダ/cookie を注入する。
- *
- * Next.js 16 ではミドルウェアのファイル名が `middleware.ts` → `proxy.ts` に変わった
- * （<=15 は middleware.ts）。本ファイルがその proxy にあたる。
- *
- * 課金壁（T-14）は別レイヤー。ここでは課金を一切混ぜない（純粋にログイン要否のみ）。
+ * お気に入り・投票・管理画面の権限は、それぞれのサーバーアクションとページで判定する。
+ * 課金の判定もここには入れない（src/lib/billing/access.ts）。
  */
+
+/** Stripe の署名だけで認証する経路。Clerk の設定不足や障害で決済の通知を落とさないよう Clerk を通さない。 */
+const STRIPE_WEBHOOK_PATH = '/api/stripe/webhook';
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
@@ -50,9 +28,7 @@ function localeFromPath(pathname: string): string | null {
   return isLocale(seg) && seg !== DEFAULT_LOCALE ? seg : null;
 }
 
-export default clerkMiddleware(async (auth, req) => {
-  // 登録ウォール: 詳細ページ（/matches/[id], /teams/[code], /rankings・locale 接頭辞含む）
-  // だけログインを要求する。一覧・トップ・OGP は isProtectedRoute が false を返すので素通り。
+const withClerk = clerkMiddleware(async (auth, req) => {
   if (isProtectedRoute(req.nextUrl.pathname)) {
     await auth.protect();
   }
@@ -76,11 +52,16 @@ export default clerkMiddleware(async (auth, req) => {
   return res;
 });
 
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (req.nextUrl.pathname === STRIPE_WEBHOOK_PATH) return NextResponse.next();
+  return withClerk(req, event);
+}
+
 export const config = {
   matcher: [
-    // _next 内部と、拡張子付き静的ファイル（sitemap.xml / robots.txt / llms.txt /
-    // manifest.webmanifest / opengraph-image.png 等）を除外＝これらは常に公開。
-    '/((?!_next|.*\\..*).*)',
+    // Next.js の内部ファイルと、実在する静的ファイルだけを除く。拡張子の有無では判定しない。
+    // ヘッダーが auth() を呼ぶため、ここを通らないパスは 404 にならず 500 になる（/wp-login.php など）。
+    '/((?!_next/(?:static|image)|(?:favicon\\.ico|icon\\.png|apple-icon\\.png|opengraph-image\\.png|robots\\.txt|sitemap\\.xml|llms\\.txt|manifest\\.webmanifest)$).*)',
     // API ルートは常に通す（Clerk auth コンテキスト供給のため）。
     '/(api|trpc)(.*)',
   ],

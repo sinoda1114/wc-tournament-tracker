@@ -371,6 +371,9 @@ export const zh: Dictionary = {
       '⏳ 早鸟价 {earlyPrice}（买断）截至 6 月 28 日。🏆 6 月 29 日起 {regularPrice}（买断）。小组赛阶段免费！',
     bannerCta: '立即购买',
     bannerCtaAria: '购买淘汰赛阶段完整权限（前往预测页面）',
+    endedTitle: '销售已结束',
+    endedBody:
+      '淘汰赛预测与对阵表的销售已于 {offerEnd} 结束。已购买的用户登录后即可查看。',
     lockTitle: '解锁淘汰赛阶段',
     lockBody:
       '淘汰赛预测与对阵表可通过一次性买断 {price}（MatchFav Full Access）使用。一次付费，用到 2026 世界杯结束。',

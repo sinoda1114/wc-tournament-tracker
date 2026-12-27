@@ -44,6 +44,17 @@ function normalizeList(codes: readonly string[]): string[] {
   return result;
 }
 
+/** 本大会の出場国数。お気に入りはこれより多くならない。 */
+const MAX_FAVORITES = 48;
+
+/** クライアントから届いた値のうち、FIFA コードの形（英字3文字）のものだけを重複なしで残す。 */
+export function sanitizeFavoriteCodes(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return normalizeList(input)
+    .filter((code) => /^[A-Z]{3}$/.test(code))
+    .slice(0, MAX_FAVORITES);
+}
+
 export function readFavorites(): string[] {
   if (!hasStorage()) return [];
   try {

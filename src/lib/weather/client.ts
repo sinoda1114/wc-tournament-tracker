@@ -9,6 +9,9 @@ import type { VenueCoordinate } from './coordinates';
  */
 const REVALIDATE_SECONDS = 3 * 60 * 60;
 
+/** 応答が遅いときに試合詳細の表示を待たせないための上限。 */
+const FETCH_TIMEOUT_MS = 5_000;
+
 /**
  * 指定座標の3日予報を WeatherAPI から取得する（サーバー専用）。
  * lang は付けない（表示言語に依らず全言語で同一スナップショットを共有＝データ一致のため）。
@@ -32,7 +35,10 @@ export async function fetchForecast(coord: VenueCoordinate): Promise<unknown | n
   try {
     const res = await fetch(
       `https://api.weatherapi.com/v1/forecast.json?${params.toString()}`,
-      { next: { revalidate: REVALIDATE_SECONDS } },
+      {
+        next: { revalidate: REVALIDATE_SECONDS },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      },
     );
     if (!res.ok) {
       return null;
@@ -65,7 +71,10 @@ export async function fetchHistory(
   try {
     const res = await fetch(
       `https://api.weatherapi.com/v1/history.json?${params.toString()}`,
-      { next: { revalidate: REVALIDATE_SECONDS } },
+      {
+        next: { revalidate: REVALIDATE_SECONDS },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      },
     );
     if (!res.ok) {
       return null;

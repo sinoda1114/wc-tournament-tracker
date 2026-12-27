@@ -8,8 +8,8 @@ import {
   activateEntitlement,
   getEntitlement,
   hasActiveEntitlement,
+  isStripeEventProcessed,
   markStripeEventProcessed,
-  unmarkStripeEventProcessed,
 } from '@/db/queries/billing';
 import { resetDbForTesting, setDbForTesting } from '@/db/client';
 
@@ -64,15 +64,12 @@ describe('hasActiveEntitlement / activateEntitlement', () => {
   });
 });
 
-describe('markStripeEventProcessed（冪等ゲート）', () => {
-  it('初回は true、再送は false', async () => {
-    expect(await markStripeEventProcessed('evt_1')).toBe(true);
-    expect(await markStripeEventProcessed('evt_1')).toBe(false);
-  });
-
-  it('unmark で取り消すと再び処理できる', async () => {
-    expect(await markStripeEventProcessed('evt_2')).toBe(true);
-    await unmarkStripeEventProcessed('evt_2');
-    expect(await markStripeEventProcessed('evt_2')).toBe(true);
+describe('処理済みイベントの記録', () => {
+  it('記録したイベントだけを処理済みと判定し、二重に記録しても失敗しない', async () => {
+    expect(await isStripeEventProcessed('evt_1')).toBe(false);
+    await markStripeEventProcessed('evt_1');
+    await markStripeEventProcessed('evt_1');
+    expect(await isStripeEventProcessed('evt_1')).toBe(true);
+    expect(await isStripeEventProcessed('evt_2')).toBe(false);
   });
 });

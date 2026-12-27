@@ -85,24 +85,46 @@ describe('syncFavoritesAction（サーバ権威）', () => {
     expect(setFavoritesMock).not.toHaveBeenCalled();
   });
 
-  it('未購入×決勝T期間（fail-closed）は DB に触れず anonAdds を返す', async () => {
+  it('未購入×決勝T期間（fail-closed）は DB に触れず、同期できなかったことを返す', async () => {
     authMock.mockResolvedValue({ userId: 'user_1' } as never);
     hasAccessMock.mockResolvedValue(false);
 
     const res = await syncFavoritesAction(['BRA']);
 
-    expect(res).toEqual({ codes: ['BRA'] });
+    // null を受けた端末は★を変えない。空配列を返すと端末の★がすべて消える。
+    expect(res).toEqual({ codes: null });
     expect(getFavoritesMock).not.toHaveBeenCalled();
     expect(setFavoritesMock).not.toHaveBeenCalled();
   });
 
-  it('未ログインは anonAdds を返し、アクセス判定にも到達しない', async () => {
+  it('未ログインは同期できなかったことを返し、アクセス判定にも到達しない', async () => {
     authMock.mockResolvedValue({ userId: null } as never);
 
     const res = await syncFavoritesAction(['BRA']);
 
-    expect(res).toEqual({ codes: ['BRA'] });
+    expect(res).toEqual({ codes: null });
     expect(hasAccessMock).not.toHaveBeenCalled();
+  });
+
+  it('DB の障害は「お気に入り0件」と区別できる値で返す', async () => {
+    authMock.mockResolvedValue({ userId: 'user_1' } as never);
+    hasAccessMock.mockResolvedValue(true);
+    getFavoritesMock.mockRejectedValueOnce(new Error('db down'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(await syncFavoritesAction([])).toEqual({ codes: null });
+    errorSpy.mockRestore();
+  });
+
+  it('FIFA コードの形でない値は保存しない', async () => {
+    authMock.mockResolvedValue({ userId: 'user_1' } as never);
+    hasAccessMock.mockResolvedValue(true);
+    getFavoritesMock.mockResolvedValue([]);
+
+    const res = await syncFavoritesAction(['jpn', 'x'.repeat(5000), '<script>', 'BR1']);
+
+    expect(res).toEqual({ codes: ['JPN'] });
+    expect(setFavoritesMock).toHaveBeenCalledExactlyOnceWith('user_1', ['JPN']);
   });
 });
 
@@ -125,6 +147,15 @@ describe('addFavoriteAction / removeFavoriteAction（単品デルタ）', () => 
 
     expect(res).toEqual({ ok: true });
     expect(removeFavoriteMock).toHaveBeenCalledExactlyOnceWith('user_1', 'PRY');
+  });
+
+  it('FIFA コードの形でない値は {ok:false}・DB に触れない', async () => {
+    authMock.mockResolvedValue({ userId: 'user_1' } as never);
+    hasAccessMock.mockResolvedValue(true);
+
+    expect(await addFavoriteAction('JAPAN')).toEqual({ ok: false });
+    expect(await addFavoriteAction(123 as unknown as string)).toEqual({ ok: false });
+    expect(addFavoriteMock).not.toHaveBeenCalled();
   });
 
   it('未ログインは {ok:false}・DB に触れない', async () => {

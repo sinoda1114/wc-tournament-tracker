@@ -398,6 +398,9 @@ export const ja = {
       '⏳ 早割 {earlyPrice}(買い切り) は6/28まで。🏆 6/29から {regularPrice}(買い切り)。グループリーグは無料！',
     bannerCta: '購入する',
     bannerCtaAria: '決勝トーナメントを購入する（予想ページへ）',
+    endedTitle: '販売は終了しました',
+    endedBody:
+      '決勝トーナメントの予想・対戦表の販売は {offerEnd} で終了しました。ご購入済みの方は、ログインするとご覧いただけます。',
     lockTitle: '決勝トーナメントは買い切りでフルアクセス',
     lockBody:
       '決勝トーナメントの予想・対戦表は買い切り {price}（MatchFav フルアクセス）でご利用いただけます。一度のお支払いでW杯2026 終了まで使えます。',
